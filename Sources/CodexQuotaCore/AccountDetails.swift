@@ -60,6 +60,18 @@ public struct WorkspaceMessagesDetails: Equatable, Sendable {
     public var messages: [WorkspaceMessageDetails]
 }
 
+public enum ConversationSource: String, CaseIterable, Sendable {
+    case local = "This Mac"
+    case account = "Account home"
+
+    public static func localHome(environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
+        if let configured = environment["CODEX_HOME"], !configured.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return (configured as NSString).expandingTildeInPath
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex").path
+    }
+}
+
 public struct ConversationSummary: Equatable, Identifiable, Sendable {
     public var id: String
     public var title: String
@@ -160,7 +172,7 @@ public enum AccountDetailsParsing {
             guard let fields = value.object, let id = fields["id"]?.string else { return nil }
             let name = fields["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines)
             let preview = fields["preview"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let title = [name, preview].compactMap { $0 }.first { !$0.isEmpty } ?? id
+            let title = [name, preview].compactMap { $0 }.first { !$0.isEmpty } ?? "Untitled conversation"
             return ConversationSummary(id: id, title: title, provider: fields["modelProvider"]?.string,
                                        updatedAt: date(fields["updatedAt"]), directory: fields["cwd"]?.string)
         }, nextCursor: value.object?["nextCursor"]?.string)

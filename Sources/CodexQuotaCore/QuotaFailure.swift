@@ -53,7 +53,6 @@ public enum QuotaTiming {
     public static let weeklyMinutes = 10_080.0
     public static let weeklyLower = 8_640.0
     public static let weeklyUpper = 11_520.0
-    public static let sliceCount = 7
 }
 
 public enum CodexBinary {

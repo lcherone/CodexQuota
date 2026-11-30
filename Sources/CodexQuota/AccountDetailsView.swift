@@ -191,6 +191,8 @@ struct ActivityDetailsView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var tab: ActivityTab = .conversations
     @State private var archived = false
+    @State private var conversationSource: ConversationSource = .local
+    @State private var manualExpanded = false
     @State private var manualID = ""
     @State private var selectedThreadID: String?
     @State private var selectedTitle: String?
@@ -204,6 +206,7 @@ struct ActivityDetailsView: View {
                 Button("Back to conversations") { selectedThreadID = nil }
                     .buttonStyle(.bordered)
                 if let title = selectedTitle { Text(title).font(.system(size: 13, weight: .semibold)) }
+                Text("Usage checked for \(account.label)").font(.system(size: 11)).foregroundStyle(.secondary)
                 ConversationUsageView(model: model, account: account, threadID: threadID)
                     .id(threadID)
             } else {
@@ -211,11 +214,11 @@ struct ActivityDetailsView: View {
             }
         }
         .padding(PanelMetrics.horizontalPadding)
-        .task(id: "\(account.id)/\(tab.rawValue)/\(archived)") {
+        .task(id: "\(account.id)/\(tab.rawValue)/\(archived)/\(conversationSource.rawValue)") {
             if tab == .workspace {
                 await model.loadWorkspaceDetails(account.id)
             } else {
-                await model.loadConversations(account.id, archived: archived)
+                await model.loadConversations(account.id, archived: archived, source: conversationSource)
             }
         }
     }
@@ -247,17 +250,24 @@ struct ActivityDetailsView: View {
     }
 
     private var conversations: some View {
-        let key = AppModel.conversationsKey(account.id, archived: archived)
+        let key = AppModel.conversationsKey(account.id, archived: archived, source: conversationSource)
         let state = model.conversationDetails[key] ?? DetailsLoad()
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Conversations stored in this account's Codex home. To inspect a conversation from another client, enter its UUID below.")
+            Picker("Conversation history", selection: $conversationSource) {
+                ForEach(ConversationSource.allCases, id: \.self) { source in
+                    Text(source.rawValue).tag(source)
+                }
+            }.pickerStyle(.segmented)
+            Text(conversationSource == .local
+                 ? "Select a session by title from this Mac’s Codex history. History may include other accounts; usage is checked for \(account.label)."
+                 : "Select a session stored in \(account.label)’s Codex home to inspect its usage.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
             Toggle("Archived conversations", isOn: $archived).toggleStyle(QuotaCheckboxStyle())
             loadStatus(state, title: "conversations") {
-                Task { await model.loadConversations(account.id, archived: archived, force: true) }
+                Task { await model.loadConversations(account.id, archived: archived, source: conversationSource, force: true) }
             }
             if let page = state.value {
-                if page.conversations.isEmpty { Text("No \(archived ? "archived" : "active") conversations in this Codex home.") }
+                if page.conversations.isEmpty { Text("No \(archived ? "archived" : "active") conversations found in this history.") }
                 ForEach(page.conversations) { conversation in
                     Button {
                         selectedThreadID = conversation.id
@@ -276,23 +286,25 @@ struct ActivityDetailsView: View {
                 }
                 if page.nextCursor != nil {
                     Button("Load more conversations") {
-                        Task { await model.loadConversations(account.id, archived: archived, more: true) }
+                        Task { await model.loadConversations(account.id, archived: archived, source: conversationSource, more: true) }
                     }.disabled(state.isLoading)
                 }
             }
             Divider()
-            Text("Inspect a conversation").font(.system(size: 12, weight: .semibold))
-            Text("Conversation UUID").font(.system(size: 11, weight: .medium))
-            TextField("Conversation UUID", text: $manualID)
-                .textFieldStyle(.roundedBorder)
-                .frame(minHeight: 32)
-                .onSubmit { inspectManualConversation() }
-            if !manualID.isEmpty, UUID(uuidString: manualID.trimmingCharacters(in: .whitespacesAndNewlines)) == nil {
-                Label("Enter a valid conversation UUID.", systemImage: "exclamationmark.triangle")
-                    .font(.system(size: 11)).foregroundStyle(Palette.current(scheme).warning)
+            DisclosureGroup("Find by session UUID", isExpanded: $manualExpanded) {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("Conversation UUID", text: $manualID)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minHeight: 32)
+                        .onSubmit { inspectManualConversation() }
+                    if !manualID.isEmpty, UUID(uuidString: manualID.trimmingCharacters(in: .whitespacesAndNewlines)) == nil {
+                        Label("Enter a valid conversation UUID.", systemImage: "exclamationmark.triangle")
+                            .font(.system(size: 11)).foregroundStyle(Palette.current(scheme).warning)
+                    }
+                    Button("Inspect usage") { inspectManualConversation() }
+                        .disabled(UUID(uuidString: manualID.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
+                }.padding(.top, 6)
             }
-            Button("Inspect usage") { inspectManualConversation() }
-                .disabled(UUID(uuidString: manualID.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
         }.font(.system(size: 12))
     }
 
@@ -333,7 +345,9 @@ private struct ConversationUsageView: View {
         let key = AppModel.conversationUsageKey(account.id, threadID: threadID)
         let state = model.conversationUsageDetails[key] ?? DetailsLoad()
         VStack(alignment: .leading, spacing: 10) {
-            Text(threadID).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
+            DisclosureGroup("Session ID") {
+                Text(threadID).font(.system(size: 10, design: .monospaced)).textSelection(.enabled)
+            }.font(.system(size: 11))
             loadStatus(state, title: "conversation usage") {
                 Task { await model.loadConversationUsage(account.id, threadID: threadID, force: true) }
             }

@@ -76,6 +76,8 @@ Disable **Launch at login**, quit, then move CodexQuota.app from Applications to
 
 Each account has its own Codex home, created by the app. Sign-in opens in the browser and finishes in that home. Tokens are not copied into the library.
 
+Activity can also browse titles in this Mac’s existing Codex history (`CODEX_HOME` when set, otherwise `~/.codex`). It uses the installed Codex app server to list sessions without importing their transcripts into the library. Selecting a session checks usage with the selected account’s separate sign-in. Local history can include sessions from other accounts.
+
 Readings, account names, and the Light, Dark, or System choice live in:
 
 `~/Library/Application Support/CodexQuota/store.json`

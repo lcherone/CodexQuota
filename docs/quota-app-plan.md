@@ -27,7 +27,7 @@ Any number of accounts. Personal and Work are just the first two suggested names
 ~/Library/Application Support/CodexQuota/homes/<account-id>
 ```
 
-That is the same model as `~/codex-router`: one Codex app-server process per account, `CODEX_HOME` pointed at that account's directory, and no reading or copying of token files. Codex Quota does not open `~/.codex` or `~/.ai-router` on its own. To reuse a home that is already signed in, change that account's `codexHome` in `store.json` to the absolute path (for example `~/.ai-router/work` expanded) and leave the directory alone. The app still will not scrape tokens out of it.
+That is the same model as `~/codex-router`: one Codex app-server process per account, `CODEX_HOME` pointed at that account's directory, and no reading or copying of token files. Activity also lists local sessions through a separate app-server session pointed at the existing `CODEX_HOME`, or `~/.codex` by default, using `thread/list` with `useStateDbOnly: true`. This local list may span accounts; usage requests still use the selected account's home. Missing local history is reported without creating a new home. Titles, metadata and pagination are kept in memory, with independent active/archived caches per source and selected account. To reuse a home that is already signed in, change that account's `codexHome` in `store.json` to the absolute path (for example `~/.ai-router/work` expanded) and leave the directory alone. The app still will not scrape tokens out of it.
 
 Login matches `codex-router`'s `AccountManager.login`:
 
@@ -91,51 +91,48 @@ RPC timeout is 30 seconds. The menu refreshes every 5 minutes. Each automatic cy
 
 Timezone: `Europe/London`, including the reset label and the clock, whatever the Mac's zone is.
 
-The weekly window is the half-open interval `[resetsAt - duration, resetsAt)`. `duration` is `windowDurationMins * 60` seconds. It is split into 7 equal real-time slices. A slice is not a London midnight-to-midnight day, so a clock change does not stretch it. The slice's name is the London calendar date of its midpoint, `yyyy-MM-dd`.
+The weekly window is the half-open interval `[resetsAt - duration, resetsAt)`. `duration` is `windowDurationMins * 60` seconds. Split that interval at every Europe/London midnight. Each slice is a calendar day clipped to the weekly window, labelled with its actual London date. A seven-day window with an afternoon reset spans eight calendar dates. The first and last dates have shorter budgets. Calendar arithmetic preserves midnight boundaries over the spring and autumn clock changes.
 
 `now == resetsAt` is outside the window. The app asks for a refresh instead of inventing the next week.
 
-Each slice's budget is `100 / 7` percent of the weekly allowance (14.2857...%). "Today" is the slice that contains `now`.
+A day's budget in weekly percentage points is `day seconds inside this window / window seconds * 100`. For a 168-hour window, a full 24-hour day gets `100 / 7` points; a final day ending at 17:00 gets `17 / 168 * 100` points. Daylight-saving days use their actual 23 or 25 hours. The budgets over the complete window total 100 points. “Today” is the London calendar day containing `now`, within the current weekly window.
 
 Today's weekly points, in order:
 
-1. **Measured.** Last sample at or before the slice start, subtracted from the last sample inside the slice, for the same `resetsAt`. This is the authority.
-2. **Partial.** No sample at or before the start, but two samples inside the slice. The difference is a minimum. It counts as ahead only when that minimum is already over the expected pace. Otherwise today stays unknown.
-3. **Estimated.** No samples for that slice. If `dailyUsageBuckets` has this slice's London date, today's points are `usedPercent * todayTokens / sum(tokens for bucket dates that match a slice in this window)`. A missing bucket is not zero. Measured data wins when both exist.
-4. **Unknown.** The hero stays on the weekly percent until another check lands in the window.
+1. **Measured.** Last sample at or before midnight, subtracted from the last sample inside the day, for the same `resetsAt`. For the first partial day, the weekly reset is a known zero baseline.
+2. **Partial.** No sample at or before the start, but two samples inside the day. The difference is a minimum. It counts as ahead only when that minimum is already over the expected pace. Otherwise today stays unknown.
+3. **Estimated.** No samples for that day. If `dailyUsageBuckets` has this day's London date, today's points are `usedPercent * todayTokens / sum(tokens for bucket dates that match a day in this window)`. A missing bucket is not zero. Measured data wins when both exist. Token estimates cannot distinguish the two portions of a reset date.
+4. **Unknown.** The daily figure stays unavailable; the menu falls back to the weekly percent until another check lands in the window.
 
-Expected points so far today are `(elapsed fraction of the slice) * (100 / 7)`. Tolerance is 0.5 weekly points. Above that, today is ahead. Below `expected - 0.5`, today is inside the slice. Between them, today is on the slice.
+Expected points so far today are `elapsed seconds in today's part of the window / window seconds * 100`. Tolerance is 0.5 weekly points. Above that, today is ahead. Below `expected - 0.5`, today is inside the daily budget. Between them, today is on pace.
 
 The week is on an even split by the same tolerance against `elapsed fraction of the whole window * 100`.
 
-The rest of the week has room when `100 - usedPercent` is at least `futureFullSlices * (100 / 7)`. Future slices are the ones that have not started. On the last slice, the line says this is the last slice before the reset. Today can be ahead while later days still have a full slice left, and the window says both.
+The rest of the week has room when `100 - usedPercent` covers the budgets of all future calendar days. The final day is prorated to its reset time, rather than charged as a full day.
+
+The Overview chart uses `DailyBudgetGuide` to divide that remaining allowance across future calendar days in proportion to their actual hours. This includes today's unspent share and the net surplus or overspend from earlier days, using the authoritative weekly percentage even when individual daily readings are missing. Each future day's guide is `remainingPercent * daySeconds / futureSeconds`. All future guides together equal the remaining weekly allowance; none is generated after the reset. A base day is `86400 / windowSeconds * 100` weekly points. Chart values are normalized to this full-day budget, so partial reset days and clock-change days keep their different lengths. Solid bars show recorded use; dashed future bars show the guide, with grey up to the base budget and green for any extra buffer. A deficit reduces the guide below the base rather than creating extra allowance. The visible chart includes every calendar day in the current weekly window, with past use, today, and future guides shown together. No guide headline or conditional-finish copy is displayed; the chart has a compact legend and reset/units caption.
 
 Samples for a different `resetsAt` belong to another week.
 
 ### Example
 
-Reset Wednesday 25 November 2026, 17:00 Europe/London. In November that zone is GMT, so the instant is `2026-11-25T17:00:00Z`. Duration 10080 minutes. The window starts 18 November 2026, 17:00. Slice length is 86400 seconds.
+Reset Wednesday 25 November 2026, 17:00 Europe/London. In November that zone is GMT, so the instant is `2026-11-25T17:00:00Z`. Duration 10080 minutes. The window starts 18 November 2026, 17:00.
 
-| Slice | Interval (London) | Midpoint date |
+| Dates | Interval (London) | Budget in weekly points |
 | --- | --- | --- |
-| 0 | 18 Nov 17:00 → 19 Nov 17:00 | 2026-11-19 |
-| 1 | 19 Nov 17:00 → 20 Nov 17:00 | 2026-11-20 |
-| 2 | 20 Nov 17:00 → 21 Nov 17:00 | 2026-11-21 |
-| 3 | 21 Nov 17:00 → 22 Nov 17:00 | 2026-11-22 |
-| 4 | 22 Nov 17:00 → 23 Nov 17:00 | 2026-11-23 |
-| 5 | 23 Nov 17:00 → 24 Nov 17:00 | 2026-11-24 |
-| 6 | 24 Nov 17:00 → 25 Nov 17:00 | 2026-11-25 |
+| 18 Nov | 17:00 → midnight | 7 / 168 × 100 = 4.1667 |
+| 19–24 Nov | Each midnight → next midnight | 24 / 168 × 100 = 14.2857 each |
+| 25 Nov | Midnight → 17:00 reset | 17 / 168 × 100 = 10.1190 |
 
-Now is Tuesday 24 November 2026, 12:00 London. That is slice 5. Elapsed in the slice is 19/24. A sample at 23 November 17:00 says 55% used. The reading now says 62% used.
+Now is Tuesday 24 November 2026, 12:00 London. A sample at midnight says 55% used. The reading now says 62% used.
 
 - Today's weekly points = 62 − 55 = 7.
-- Today's share of the slice = 7 / (100/7) × 100 = 49%.
-- Expected by 12:00 = (19/24) × (100/7) = 11.3095 points.
-- 7 is below 11.3095 − 0.5, so today is inside the slice.
-- Remaining = 38. One full slice is still ahead and costs 14.2857. 38 ≥ 14.2857, so the rest of the week has room.
-- The window is 139/168 elapsed. An even split would be 82.738% used. 62% is behind that even split.
+- Today's share of the daily budget = 7 / (100/7) × 100 = 49%.
+- Expected by 12:00 = 12 / 168 × 100 = 7.1429 points.
+- 7 is within 0.5 points of 7.1429, so today is on pace.
+- Remaining = 38. Tomorrow has 17 hours before the reset and costs 10.1190 points. 38 covers that budget, so the rest of the week has room.
 
-The menu shows `49%`. If those 7 points were 22 instead (40% at the slice start, 62% now), today would be 154% of the slice and the menu would show `154% over`, while 38 points would still leave room for the last slice.
+The menu shows `49%`. If those 7 points were 22 instead (40% at midnight, 62% now), today would be 154% of its budget and the menu would show `154% over`, while 38 points would still cover the final day's budget. At midnight the next day, a new daily calculation begins. At the weekly reset, the new window's first day gets only the hours from reset until midnight.
 
 ## Local storage
 
@@ -195,7 +192,7 @@ The panel footer offers System, Light, and Dark. System follows the Mac appearan
 | Added, never read | "No reading yet." Refresh reads the allowance. Sign in is there if Codex asks. |
 | Signing in | The browser is open. The panel waits up to three minutes. |
 | Signed out | The last reading stays, with its reset time. An open window is not called last week. |
-| Ready | Today and the week sit side by side. Copy says whether today is ahead, on, or inside the slice, and whether the week is ahead of or behind an even split. Seven slice figures are percent of the week, and the slice in progress is outlined and announced as current. The selected account is exposed to assistive technology as selected. |
+| Ready | Today and the week sit side by side. Copy says whether today is ahead, on, or inside the slice, and whether the week is ahead of or behind an even split. Calendar-day figures are percent of the week, and the slice in progress is outlined and announced as current. The selected account is exposed to assistive technology as selected. |
 | Estimated | Same layout, with "estimated from daily tokens". |
 | Partial | Hero shows a minimum (`≥14%`) and does not call the day ahead unless that minimum already is. |
 | No 7-day window | The account is signed in. The banner says the 7-day allowance was not included. Token stats can still update. |

@@ -10,14 +10,21 @@ The screenshots here are genuine captures of the current app using an isolated, 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/overview-dark.png">
-  <img src="assets/screenshots/overview-light.png" alt="Daily budget at 49%, weekly allowance at 62%, a separate five-hour window at 25%, and a seven-slice strip." width="400">
+  <img src="assets/screenshots/overview-light.png" alt="Sample daily budget at 35%, weekly allowance at 24%, and a separate five-hour window at 25%." width="400">
 </picture>
 
-The week is split into seven equal quota-day slices. **Daily budget used** measures consumption against the full share for the current slice. **Weekly allowance** measures consumption against the whole allowance. The daily bar turns amber above 100%; a dash means the daily amount cannot yet be measured.
+Days start at midnight in Europe/London. **Daily budget used** measures consumption against the share for the current calendar day within the weekly window. Each day’s budget is proportional to its actual hours in that window: the first day starts at the weekly reset, and the last day ends at the next reset. Clock changes produce 23- or 25-hour days. **Weekly allowance** measures consumption against the whole allowance. The daily bar turns amber above 100%; a dash means the daily amount cannot yet be measured.
 
 A **≥** figure is a lower bound from a partial reading. An estimate based on daily token totals is labelled as estimated. Neither should be mistaken for an exact measurement. Pacing guidance also considers how far through the current slice you are, so “ahead of the slice” and “over the full daily budget” are different statements.
 
-The boxed slice is in progress. Its figures are percentages of the weekly allowance, not of a daily budget. Slice labels use Europe/London; a quota day follows the provider’s reset window rather than necessarily starting at local midnight.
+The compact chart shows recorded use as solid bars, future base budgets in grey, and extra buffer in green. Dashed outlines distinguish the remaining allowance guide. Chart values use a full 24-hour day's budget as 100%, so the reset day's bar is shorter. The guide distributes the current remaining weekly allowance over future hours, including today's unspent share and earlier surplus or overspend. It updates with each reading; it does not raise the provider's limit. Every day in the current weekly window is shown, including previous days. Day labels use Europe/London; missing readings stay unavailable and partial readings retain their ≥ marker.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/budget-chart-detail-dark.png">
+  <img src="assets/screenshots/budget-chart-detail-light.png" alt="Full weekly chart showing recorded daily use, a Today marker, grey future base budgets and green Unused Buffer within dashed guides." width="768">
+</picture>
+
+The legend names the extra share **Unused Buffer**. It includes earlier net savings as well as today's unused share. This is why the extra percentage on future days can be larger than today's unused share divided by the days left. The current guide already allocates that unspent share of today; continued use today lowers the future guides. See the [README’s worked example](../README.md#how-unused-budget-carries-forward) for the 65% unused / 143% guide calculation.
 
 When supplied, a separate short-term window appears below the weekly budget. Without a weekly reset time, the app cannot construct the daily slices and falls back to the weekly reading in the menu bar.
 
@@ -80,7 +87,10 @@ Within each bucket, **Credits and monthly limit** can show the credit balance, a
 <details>
 <summary>See the expanded credit details</summary>
 
-<img src="assets/screenshots/credits-light.png" alt="Expanded sample credit balance, monthly limit, remaining percentage and spending-control status." width="400">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/credits-dark.png">
+  <img src="assets/screenshots/credits-light.png" alt="Expanded sample credit balance, monthly limit, remaining percentage and spending-control status." width="400">
+</picture>
 
 </details>
 
@@ -93,9 +103,9 @@ Earned resets show the available count and any returned descriptions, status, gr
   <img src="assets/screenshots/activity-light.png" alt="Populated Conversations list with sample titles, provider names, update times and directories." width="400">
 </picture>
 
-**Conversations** lists active or archived threads in the selected account’s isolated Codex home. It supports pagination when more results are available. Other clients’ conversations are not automatically imported.
+**Conversations** opens **This Mac** by default and lists sessions from your normal Codex history by their saved titles. If no title is supplied, it uses the first-message preview or “Untitled conversation”. **Account home** switches to sessions in the selected account’s separate Codex home. Both sources support active/archived lists and pagination.
 
-Select a conversation, or enter a valid conversation UUID, to request estimates for the active account. An invalid UUID cannot be submitted. A valid UUID does not guarantee that the backend will make the conversation’s usage available.
+Select a title to request estimates for the active account. Local history may contain sessions from other accounts; their presence does not establish which account paid for them. The detail view names the account being checked. **Find by session UUID** remains an optional disclosure for sessions outside either history. An invalid UUID cannot be submitted. A listed session or valid UUID does not guarantee that the backend will make usage available.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/conversation-dark.png">
@@ -109,7 +119,10 @@ When supplied, details include estimated credits, estimated USD cost, native dol
 <details>
 <summary>See a sample Workspace announcement</summary>
 
-<img src="assets/screenshots/workspace-light.png" alt="A sample Workspace announcement and its created time." width="400">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/workspace-dark.png">
+  <img src="assets/screenshots/workspace-light.png" alt="A sample Workspace announcement and its created time." width="400">
+</picture>
 
 </details>
 

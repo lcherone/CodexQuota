@@ -31,6 +31,7 @@ public final class AppModel {
     private let openBrowser: @MainActor @Sendable (URL) -> Void
     private let now: @Sendable () -> Date
     private let makeID: @Sendable () -> String
+    private let localConversationHome: String
 
     public init(
         history: AppHistory,
@@ -39,7 +40,8 @@ public final class AppModel {
         loginItem: LoginItemControlling,
         openBrowser: @escaping @MainActor @Sendable (URL) -> Void,
         now: @escaping @Sendable () -> Date = { Date() },
-        makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
+        makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
+        localConversationHome: String = ConversationSource.localHome()
     ) {
         self.history = history
         self.service = service
@@ -48,6 +50,7 @@ public final class AppModel {
         self.openBrowser = openBrowser
         self.now = now
         self.makeID = makeID
+        self.localConversationHome = localConversationHome
         do {
             let loaded = try history.load()
             store = loaded.store
@@ -588,8 +591,8 @@ private struct SignInOperation {
 }
 
 extension AppModel {
-    public static func conversationsKey(_ accountID: String, archived: Bool) -> String {
-        "\(accountID)/\(archived ? "archived" : "active")"
+    public static func conversationsKey(_ accountID: String, archived: Bool, source: ConversationSource = .account) -> String {
+        "\(accountID)/\(source.rawValue)/\(archived ? "archived" : "active")"
     }
 
     public static func conversationUsageKey(_ accountID: String, threadID: String) -> String {
@@ -643,9 +646,10 @@ extension AppModel {
         workspaceDetails[id] = state
     }
 
-    public func loadConversations(_ id: String, archived: Bool, more: Bool = false, force: Bool = false) async {
-        guard let home = detailsHome(id) else { return }
-        let key = Self.conversationsKey(id, archived: archived)
+    public func loadConversations(_ id: String, archived: Bool, source: ConversationSource = .account, more: Bool = false, force: Bool = false) async {
+        guard let accountHome = detailsHome(id) else { return }
+        let home = source == .local ? localConversationHome : accountHome
+        let key = Self.conversationsKey(id, archived: archived, source: source)
         var state = conversationDetails[key] ?? DetailsLoad()
         guard !state.isLoading else { return }
         if !more, !force, let checked = state.checkedAt, now().timeIntervalSince(checked) < QuotaTiming.refreshInterval { return }
@@ -656,6 +660,12 @@ extension AppModel {
         state.error = nil
         conversationDetails[key] = state
         do {
+            if source == .local {
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: home, isDirectory: &isDirectory), isDirectory.boolValue else {
+                    throw QuotaFailure.library("No Codex history was found on this Mac. Start a conversation in Codex, then refresh.")
+                }
+            }
             var page = try await service.conversations(home, cursor, archived)
             try Task.checkCancellation()
             if more {

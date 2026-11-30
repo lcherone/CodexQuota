@@ -189,7 +189,7 @@ struct MainView: View {
             } else if selectedTab == .overview {
                 todaySection(sample: sample, pace: pace)
                 if let pace {
-                    paceSection(pace)
+                    DailyBudgetChartView(pace: pace)
                 }
                 if let sample, let reached = sample.reached {
                     noteLine(reachedSentence(reached))
@@ -408,40 +408,6 @@ struct MainView: View {
         }
         if pace.todayKind == .partial { return "At least \(Int(used.rounded()))% of today’s budget used" }
         return "\(Int((100 - used).rounded()))% of today’s budget left"
-    }
-
-    private func paceSection(_ pace: PaceReport) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 2) {
-                ForEach(pace.slices, id: \.index) { slice in
-                    let current = slice.index == pace.todayIndex
-                    VStack(spacing: 1) {
-                        Text(weekday(slice.start))
-                        Text("\(LondonClock.calendar().component(.day, from: slice.start))")
-                        Text(sliceFigure(slice))
-                            .monospacedDigit()
-                    }
-                    .font(.system(size: 11, weight: current ? .semibold : .regular))
-                    .foregroundStyle(current ? palette.ink : palette.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(current ? palette.ink.opacity(0.1) : Color.clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(current ? "Current slice, " : "")\(LondonClock.dayLabel(slice.start)), \(slice.points.map { "\(Int($0.rounded())) percent of the week" } ?? "no reading available")")
-                }
-            }
-            Text("\(pace.weekHasRoom ? "Room later this week" : "Tight later this week"). \(roomSentence(pace))")
-                .font(.system(size: 12))
-                .foregroundStyle(palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Boxed slice is in progress. Numbers are % of the week. Resets \(LondonClock.resetLine(pace.reset)).")
-                .font(.system(size: 11))
-                .foregroundStyle(palette.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, PanelMetrics.horizontalPadding)
-        .padding(.bottom, 8)
     }
 
     private var accountsSection: some View {
@@ -871,21 +837,6 @@ struct MainView: View {
         return "\(Int(used.rounded()))%"
     }
 
-    private func weekday(_ date: Date) -> String {
-        let calendar = LondonClock.calendar()
-        let index = calendar.component(.weekday, from: date) - 1
-        let symbols = calendar.shortWeekdaySymbols
-        guard symbols.indices.contains(index) else { return LondonClock.dayLabel(date) }
-        return String(symbols[index].prefix(2))
-    }
-
-    private func sliceFigure(_ slice: PaceSlice) -> String {
-        guard let points = slice.points else { return "—" }
-        let number = Int(points.rounded())
-        if slice.kind == .partial { return "≥\(number)%" }
-        return "\(number)%"
-    }
-
     private func weekNumber(pace: PaceReport?, sample: UsageSample?) -> String {
         if let pace { return "\(Int(pace.weeklyUsedPercent.rounded()))%" }
         if let used = sample?.usedPercent { return "\(Int(used.rounded()))%" }
@@ -946,16 +897,6 @@ struct MainView: View {
         default:
             return "Today's slice appears after another check in this window."
         }
-    }
-
-    private func roomSentence(_ pace: PaceReport) -> String {
-        if pace.futureFullSlices == 0 {
-            return "This is the last slice before the reset."
-        }
-        if pace.weekHasRoom {
-            return "The remaining days can still each take a full slice."
-        }
-        return "The remaining days are short of a full slice."
     }
 
     private func shortLabel(_ minutes: Double) -> String {

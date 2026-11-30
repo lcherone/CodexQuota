@@ -34,7 +34,7 @@ public struct PaceReport: Equatable, Sendable {
     public var dayStatus: DayStatus
     public var expectedTodayPoints: Double
     public var remainingPercent: Double
-    public var futureFullSlices: Int
+    public var futureDays: Int
     public var weekHasRoom: Bool
     public var windowStart: Date
     public var reset: Date
@@ -56,10 +56,7 @@ public enum Pace {
         let duration = windowDurationMins * 60
         let windowStart = resetsAt.addingTimeInterval(-duration)
         guard now >= windowStart, now < resetsAt else { return nil }
-        let slice = duration / Double(QuotaTiming.sliceCount)
-        guard slice > 0 else { return nil }
-        var index = Int(now.timeIntervalSince(windowStart) / slice)
-        index = min(QuotaTiming.sliceCount - 1, max(0, index))
+        let calendar = LondonClock.calendar()
 
         let relevant = samples
             .filter { sample in
@@ -71,33 +68,37 @@ public enum Pace {
             .sorted { $0.sampledAt < $1.sampledAt }
 
         var slices: [PaceSlice] = []
-        for offset in 0..<QuotaTiming.sliceCount {
-            let start = windowStart.addingTimeInterval(Double(offset) * slice)
-            let end = windowStart.addingTimeInterval(Double(offset + 1) * slice)
-            let midpoint = start.addingTimeInterval(slice / 2)
-            let measured = consumption(start: start, end: end, now: now, samples: relevant)
+        var start = windowStart
+        while start < resetsAt {
+            guard let day = calendar.dateInterval(of: .day, for: start) else { return nil }
+            let end = min(day.end, resetsAt)
+            guard end > start else { return nil }
+            let midpoint = start.addingTimeInterval(end.timeIntervalSince(start) / 2)
+            let measured = consumption(start: start, end: end, now: now, samples: relevant, isWindowStart: start == windowStart)
             slices.append(PaceSlice(
-                index: offset,
+                index: slices.count,
                 start: start,
                 end: end,
                 midpoint: midpoint,
-                londonDate: LondonClock.isoDate(midpoint),
+                londonDate: LondonClock.isoDate(start),
                 points: measured?.points,
                 kind: measured?.kind ?? .unknown
             ))
+            start = end
         }
 
         applyEstimates(usedPercent: used, buckets: buckets, slices: &slices)
 
+        guard let index = slices.firstIndex(where: { now >= $0.start && now < $0.end }) else { return nil }
         let today = slices[index]
-        let fraction = min(1, max(0, now.timeIntervalSince(today.start) / slice))
-        let budget = 100.0 / Double(QuotaTiming.sliceCount)
-        let expectedToday = fraction * budget
+        let budget = today.end.timeIntervalSince(today.start) / duration * 100
+        let expectedToday = now.timeIntervalSince(today.start) / duration * 100
         let dayStatus = status(actual: today.points, expected: expectedToday, kind: today.kind)
         let elapsed = min(1, max(0, now.timeIntervalSince(windowStart) / duration))
-        let future = QuotaTiming.sliceCount - index - 1
+        let future = slices.count - index - 1
         let remaining = 100 - used
-        let room = remaining + 0.000_001 >= Double(future) * budget
+        let futureBudget = resetsAt.timeIntervalSince(today.end) / duration * 100
+        let room = remaining + 0.000_001 >= futureBudget
 
         return PaceReport(
             slices: slices,
@@ -109,7 +110,7 @@ public enum Pace {
             dayStatus: dayStatus,
             expectedTodayPoints: expectedToday,
             remainingPercent: remaining,
-            futureFullSlices: future,
+            futureDays: future,
             weekHasRoom: room,
             windowStart: windowStart,
             reset: resetsAt,
@@ -137,13 +138,17 @@ public enum Pace {
         var kind: SliceKind
     }
 
-    private static func consumption(start: Date, end: Date, now: Date, samples: [UsageSample]) -> Measured? {
+    private static func consumption(start: Date, end: Date, now: Date, samples: [UsageSample], isWindowStart: Bool) -> Measured? {
         let horizon = min(now, end)
         guard horizon > start else { return nil }
         let baseline = samples.last { $0.sampledAt <= start }
         let inside = samples.filter { $0.sampledAt > start && $0.sampledAt <= horizon }
         guard let endSample = inside.last, let endUsed = endSample.usedPercent else {
             return nil
+        }
+        // A new weekly allowance starts at zero, even without a reading at the reset instant.
+        if isWindowStart {
+            return Measured(points: max(0, endUsed), kind: .measured)
         }
         if let baseline, let baseUsed = baseline.usedPercent {
             return Measured(points: max(0, endUsed - baseUsed), kind: .measured)

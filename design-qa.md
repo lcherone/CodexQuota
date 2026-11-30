@@ -95,3 +95,44 @@ No actionable P0/P1/P2 visual findings remain within the inspected states.
 **Verification:** Release build/signature, existing checks, diff check, installed binary identity and computer-use verification as listed above.
 
 **Not verified/release:** Live startup/notification side effects, full keyboard navigation and accessibility matrix remain unrun. Local installation only; no publication is authorized or performed.
+
+## 2026-11-30 — Compact daily budget chart
+
+final result: passed
+
+Scope: replace the Overview date strip and its prose with the selected chart only. The current repository is `main`, base `6c0e56a`; earlier uncommitted midnight-pacing and conversation-title work is retained. No headline, “for each full day left”, conditional-finish sentence, or carry-forward slogan was added.
+
+### Visual comparison and evidence
+
+- Selected chart reference: `/Users/dev/.codex/generated_images/01a22e10-9739-74f2-81fa-9088a71f14b0/exec-3a05a43b-eb0c-478b-b63b-d3fa50e745c2.png` (1691 × 930 pixels, approximately 400 × 220 logical points).
+- Final installed panel: 400 × 640 points, captured at 2× as 800 × 1280 pixels. The chart occupies the existing 368-point content width and approximately 220 points of height. Full-panel captures preserve the account controls and scrolling context.
+- Final captures: `/Users/dev/.codex/generated_images/codexquota-budget-chart/dark-final.png`, `light-final.png`, and `work-final.png`.
+- The selected reference and both final Personal captures were opened together in one comparison input. The chart region is legible in the complete captures, so no extra crop was needed. Comparison is at logical panel scale rather than pixel equality between the generated reference and a whole-panel screenshot.
+- Intended data difference: the reference is an illustrative 28% day with no earlier buffer. Live data during verification was 35% today, 24% weekly, with a 143% full-day guide and 103.6% on the shorter Friday. The chart uses the entire remaining weekly allowance, including earlier surplus and overspend, rather than reproducing example percentages. Work supplied a separate eight-date window and zero recorded use.
+
+### Findings and comparison history
+
+1. P2 — crowded/misaligned dates in the eight-date Work chart. Initial evidence: `work.png`. Native axis label collision handling shifted/truncated labels. Fixed explicit top anchoring, disabled automatic label collision adjustments, and used two-letter weekdays for longer ranges. Post-fix evidence: `work-final.png`; all eight weekdays and dates are aligned beneath their bars without overlap. The five-column version was then recaptured in both themes.
+2. Final comparison: no actionable P0/P1/P2 findings remain in the inspected chart states.
+
+### Fidelity surfaces
+
+- Typography: native system font, 11-point labels and monospaced values, 10-point units/reset caption; no display headline. Today remains identified explicitly.
+- Spacing/layout: compact inline legend, shared zero baseline, 100% reference line, evenly spaced bars and date rows. Chart scrolls inside the existing body; account selection and footer controls stay pinned.
+- Colors/tokens: existing light/dark palette, ink for use, neutral grey for base budgets, emerald for buffer. Dashed future outlines distinguish guides from recorded use.
+- Assets: vector Swift Charts marks and native text; no flattened screenshot, new raster asset, decorative imagery or external font.
+- Copy/content: only Used/Base/Buffer legend, bar/date labels, and compact units/reset caption. Missing data remains a dash; partial and estimated readings retain their markers. Actual future values conserve the remaining allowance and prorate reset/clock-change days.
+
+### Verification and limits
+
+Passed: final release build/signature verification; final `swift run CodexQuotaChecks`; `git diff --check`; installer; matching built/installed executable SHA-256 `c468104a3bee12b70c13cb11d6b7d7d738e4fe7fd0787311c4bb8ae4d78a09c9`; computer-use checks of both appearances, account switching, five/eight-date layouts, zero use, and scrolling. Original System appearance was restored; the user's concurrent account selection was preserved.
+
+Calculation checks cover 72% carry-forward, a subsequent 115% day leaving 57%, total future allowance conservation, previous history gaps, reduced guides after overspending, exhausted allowance, no future guide on the reset day, and actual hours across a clock change. The new check initially failed to compile because its date helper was in another test namespace; using that existing helper resolved the harness error, and the final full suite passed.
+
+Not run: induced live over-budget/exhausted/reset-day states, continuous hover tooltips, VoiceOver, or an actual midnight transition. Those calculation branches are covered by automated checks; native accessibility exposes per-day used/guide values. No commit, push or public release was performed.
+
+### Full-week history refinement — 2026-11-30
+
+final result: passed
+
+The chart now shows every day in the current weekly window, retaining solid historical usage alongside today and dashed future guides. Updated checks confirm all eight dates remain present even on the reset day. Whole historical percentages omit redundant decimal zeros to keep the compact labels readable. `swift run CodexQuotaChecks`, the release build/signature, installation and `git diff --check` passed. Computer-use verification in light and dark showed 27–30 November followed by 1–4 December, aligned labels and no clipping. The unavailable 29 November reading remains a dash. Final dark evidence: `/Users/dev/.codex/generated_images/codexquota-budget-chart/full-week-dark.png`. The Unused Buffer legend is retained and System appearance restored. No calculation changes, commit or push were performed.

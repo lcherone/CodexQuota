@@ -98,7 +98,7 @@ for dark in [false, true] {
         text("one slice a day.", x: 88, top: 332, size: 76, weight: .semibold, color: foreground, canvasHeight: height)
         text("A native Mac menu-bar app", x: 92, top: 468, size: 28, color: secondary, canvasHeight: height)
         text("for your Codex allowance.", x: 92, top: 508, size: 28, color: secondary, canvasHeight: height)
-        text("ONE WEEK. SEVEN DAILY SLICES.", x: 92, top: 634, size: 17, weight: .medium, color: secondary, canvasHeight: height)
+        text("DAILY USE. UNUSED BUFFER.", x: 92, top: 634, size: 17, weight: .medium, color: secondary, canvasHeight: height)
         for index in 0..<7 {
             let box = rect(92 + CGFloat(index) * 98, 680, 82, 32, canvasHeight: height)
             let color = index == 3 ? (dark ? mint : emerald) : foreground.withAlphaComponent(index < 3 ? 0.18 : 0.07)
@@ -131,7 +131,7 @@ for dark in [false, true] {
     <text x="88" y="407" font-size="76" font-weight="600">one slice a day.</text>
     <g fill="\(secondaryHex)"><text x="92" y="500" font-size="28">A native Mac menu-bar app</text>
     <text x="92" y="540" font-size="28">for your Codex allowance.</text>
-    <text x="92" y="655" font-size="17">ONE WEEK. SEVEN DAILY SLICES.</text>
+    <text x="92" y="655" font-size="17">DAILY USE. UNUSED BUFFER.</text>
     <text x="92" y="811" font-size="18">macOS 14+ / SwiftUI / Built from source</text>
     <text x="1020" y="855" font-size="16">Real app · offline sample data</text></g></g>
     \(slices)<defs><clipPath id="panel"><rect x="1020" y="64" width="470" height="752" rx="10"/></clipPath></defs>
@@ -180,7 +180,7 @@ for (name, label, width) in [("platform", "macOS 14+", 104), ("swift", "Swift 6"
     try writeSVG(badge, name: "badge-\(name).svg")
 }
 
-let frames = ["overview-dark", "usage-dark", "statistics-dark", "limits-dark", "activity-dark", "settings-dark", "overview-dark"]
+let frames = ["overview-dark", "budget-chart-dark", "usage-dark", "statistics-dark", "limits-dark", "activity-dark", "settings-dark", "overview-dark"]
 let gifURL = demos.appendingPathComponent("product-tour.gif")
 guard let gif = CGImageDestinationCreateWithURL(gifURL as CFURL, UTType.gif.identifier as CFString, frames.count, nil) else {
     fatalError("Could not create the demo GIF")
@@ -196,4 +196,4 @@ for name in frames {
     CGImageDestinationAddImage(gif, bitmap.cgImage!, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 2.2]] as CFDictionary)
 }
 guard CGImageDestinationFinalize(gif) else { fatalError("Could not finish the demo GIF") }
-print("Rendered hero, wordmarks, icon, badges, social preview and a 15-second real-capture tour.")
+print("Rendered hero, wordmarks, icon, badges, social preview and an 18-second real-capture tour.")

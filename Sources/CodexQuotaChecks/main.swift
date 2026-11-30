@@ -54,6 +54,7 @@ enum Check {
 struct CodexQuotaChecks {
     static func main() async {
         PacingChecks.run()
+        BudgetGuideChecks.run()
         UsageChecks.run()
         FormattingChecks.run()
         LibraryNoticeChecks.run()
@@ -540,7 +541,12 @@ actor SchedulerRecorder {
 
 enum PacingChecks {
     static func run() {
-        resetAnchoredLondonExample()
+        midnightLondonExample()
+        usageStaysOnItsCalendarDay()
+        resetDayBudgetUsesHoursUntilReset()
+        daylightSavingDaysUseTheirActualHours()
+        midnightResetHasNoEmptyDay()
+        firstDayStartsAtTheWeeklyReset()
         todayCanBeAheadWhileLaterDaysStillHaveRoom()
         laterDaysAreShort()
         resetInstantIsOutsideTheWindow()
@@ -555,28 +561,104 @@ enum PacingChecks {
         openWeekProvidesFallbackState()
     }
 
-    static func resetAnchoredLondonExample() {
+    static func midnightLondonExample() {
         let reset = london(2026, 11, 25, 17)
         let now = london(2026, 11, 24, 12)
-        let baseline = UsageSample.make(sampledAt: london(2026, 11, 23, 17), usedPercent: 55, resetsAt: reset)
+        let baseline = UsageSample.make(sampledAt: london(2026, 11, 24, 0), usedPercent: 55, resetsAt: reset)
         let current = UsageSample.make(sampledAt: now, usedPercent: 62, resetsAt: reset)
         let report = Pace.evaluate(now: now, usedPercent: 62, resetsAt: reset, windowDurationMins: 10_080, samples: [baseline, current], buckets: [])
-        Check.equal(report?.todayIndex, 5)
+        Check.equal(report?.todayIndex, 6)
         Check.equal(report?.slices.map(\.londonDate), [
-            "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25"
+            "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25"
         ])
-        Check.close(report?.slices[0].end.timeIntervalSince(report!.slices[0].start), 86_400, accuracy: 0.001)
+        Check.close(report?.slices[0].end.timeIntervalSince(report!.slices[0].start), 7 * 3_600, accuracy: 0.001)
         Check.close(report?.todayWeeklyPoints, 7, accuracy: 0.001)
         Check.close(report?.todaySlicePercent, 49, accuracy: 0.001)
         Check.equal(report?.todayKind, .measured)
-        Check.equal(report?.dayStatus, .under)
-        Check.close(report?.expectedTodayPoints, (19.0 / 24.0) * (100.0 / 7.0), accuracy: 0.001)
-        Check.equal(report?.futureFullSlices, 1)
+        Check.equal(report?.dayStatus, .on)
+        Check.close(report?.expectedTodayPoints, (12.0 / 24.0) * (100.0 / 7.0), accuracy: 0.001)
+        Check.equal(report?.futureDays, 1)
         Check.equal(report?.weekHasRoom, true)
         Check.equal(report?.weekLinearStatus, .under)
         Check.equal(LondonClock.calendar().component(.weekday, from: reset), 4)
         Check.ok(LondonClock.resetLine(reset).contains("25 Nov"))
         Check.ok(LondonClock.resetLine(reset).contains("17:00"))
+    }
+
+    static func usageStaysOnItsCalendarDay() {
+        let reset = london(2026, 12, 4, 17)
+        let baseline = UsageSample.make(sampledAt: london(2026, 11, 30, 0), usedPercent: 19, resetsAt: reset)
+        let afternoon = UsageSample.make(sampledAt: london(2026, 11, 30, 16), usedPercent: 23, resetsAt: reset)
+        let evening = UsageSample.make(sampledAt: london(2026, 11, 30, 20), usedPercent: 23, resetsAt: reset)
+        let samples = [baseline, afternoon, evening]
+        for now in [afternoon.sampledAt, evening.sampledAt] {
+            let report = Pace.evaluate(now: now, usedPercent: 23, resetsAt: reset, windowDurationMins: 10_080, samples: samples, buckets: [])!
+            Check.equal(report.slices[report.todayIndex].londonDate, "2026-11-30")
+            Check.close(report.todaySlicePercent, 28, accuracy: 0.001)
+        }
+        let midnight = london(2026, 12, 1, 0)
+        let newDay = UsageSample.make(sampledAt: midnight.addingTimeInterval(600), usedPercent: 24, resetsAt: reset)
+        let atMidnight = Pace.evaluate(now: midnight, usedPercent: 23, resetsAt: reset, windowDurationMins: 10_080, samples: samples, buckets: [])!
+        Check.equal(atMidnight.slices[atMidnight.todayIndex].londonDate, "2026-12-01")
+        Check.isNil(atMidnight.todaySlicePercent)
+        let report = Pace.evaluate(now: newDay.sampledAt, usedPercent: 24, resetsAt: reset, windowDurationMins: 10_080, samples: samples + [newDay], buckets: [])!
+        Check.close(report.todaySlicePercent, 7, accuracy: 0.001)
+    }
+
+    static func resetDayBudgetUsesHoursUntilReset() {
+        let reset = london(2026, 11, 25, 17)
+        let now = london(2026, 11, 25, 12)
+        let samples = [
+            UsageSample.make(sampledAt: london(2026, 11, 25, 0), usedPercent: 55, resetsAt: reset),
+            UsageSample.make(sampledAt: now, usedPercent: 62, resetsAt: reset)
+        ]
+        let report = Pace.evaluate(now: now, usedPercent: 62, resetsAt: reset, windowDurationMins: 10_080, samples: samples, buckets: [])!
+        Check.close(report.sliceBudget, 100 * 17.0 / 168, accuracy: 0.001)
+        Check.close(report.todaySlicePercent, 7 / (100 * 17.0 / 168) * 100, accuracy: 0.001)
+        Check.close(report.expectedTodayPoints, 100 * 12.0 / 168, accuracy: 0.001)
+        Check.equal(report.slices[report.todayIndex].end, reset)
+        Check.equal(report.futureDays, 0)
+        let previousDay = Pace.evaluate(now: london(2026, 11, 24, 23), usedPercent: 89, resetsAt: reset, windowDurationMins: 10_080, samples: [], buckets: [])!
+        Check.equal(previousDay.weekHasRoom, true) // 11 points cover the final 17 hours, not a full 24-hour day.
+        let tooLittle = Pace.evaluate(now: london(2026, 11, 24, 23), usedPercent: 90, resetsAt: reset, windowDurationMins: 10_080, samples: [], buckets: [])!
+        Check.equal(tooLittle.weekHasRoom, false)
+    }
+
+    static func daylightSavingDaysUseTheirActualHours() {
+        for (reset, day, hours) in [
+            (london(2026, 4, 1, 17), london(2026, 3, 29, 12), 23.0),
+            (london(2026, 10, 28, 17), london(2026, 10, 25, 12), 25.0)
+        ] {
+            let report = Pace.evaluate(now: day, usedPercent: 20, resetsAt: reset, windowDurationMins: 10_080, samples: [], buckets: [])!
+            let today = report.slices[report.todayIndex]
+            Check.equal(today.start, LondonClock.calendar().startOfDay(for: day))
+            Check.close(today.end.timeIntervalSince(today.start), hours * 3_600, accuracy: 0.001)
+            Check.close(report.sliceBudget, hours / 168 * 100, accuracy: 0.001)
+            Check.equal(Set(report.slices.map(\.londonDate)).count, report.slices.count)
+            Check.close(report.slices.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) } / (168 * 3_600) * 100, 100, accuracy: 0.001)
+            for pair in zip(report.slices, report.slices.dropFirst()) {
+                Check.equal(pair.0.end, pair.1.start)
+            }
+        }
+    }
+
+    static func midnightResetHasNoEmptyDay() {
+        let reset = london(2026, 11, 25, 0)
+        let report = Pace.evaluate(now: reset.addingTimeInterval(-1), usedPercent: 20, resetsAt: reset, windowDurationMins: 10_080, samples: [], buckets: [])!
+        Check.equal(report.slices.count, 7)
+        Check.equal(report.slices.last?.londonDate, "2026-11-24")
+        Check.close(report.sliceBudget, 100.0 / 7, accuracy: 0.001)
+    }
+
+    static func firstDayStartsAtTheWeeklyReset() {
+        let reset = london(2026, 11, 25, 17)
+        let start = london(2026, 11, 18, 17)
+        let sample = UsageSample.make(sampledAt: start.addingTimeInterval(3_600), usedPercent: 2, resetsAt: reset)
+        let report = Pace.evaluate(now: sample.sampledAt, usedPercent: 2, resetsAt: reset, windowDurationMins: 10_080, samples: [sample], buckets: [])!
+        Check.equal(report.slices.first?.start, start)
+        Check.close(report.sliceBudget, 100 * 7.0 / 168, accuracy: 0.001)
+        Check.close(report.todayWeeklyPoints, 2, accuracy: 0.001)
+        Check.equal(report.todayKind, .measured)
     }
 
     static func todayCanBeAheadWhileLaterDaysStillHaveRoom() {
@@ -616,7 +698,7 @@ enum PacingChecks {
         let start = reset.addingTimeInterval(-7 * 86_400)
         let report = Pace.evaluate(now: start, usedPercent: 0, resetsAt: reset, windowDurationMins: 10_080, samples: [], buckets: [])
         Check.equal(report?.todayIndex, 0)
-        Check.equal(report?.slices[0].londonDate, "2026-11-19")
+        Check.equal(report?.slices[0].londonDate, "2026-11-18")
     }
 
     static func tokenEstimateFillsAnUnknownSlice() {
@@ -649,14 +731,14 @@ enum PacingChecks {
         let reset = london(2026, 11, 25, 17)
         let now = london(2026, 11, 24, 12)
         let quiet = [
-            UsageSample.make(sampledAt: london(2026, 11, 23, 18), usedPercent: 60, resetsAt: reset),
+            UsageSample.make(sampledAt: london(2026, 11, 24, 1), usedPercent: 60, resetsAt: reset),
             UsageSample.make(sampledAt: now, usedPercent: 62, resetsAt: reset)
         ]
         let quietReport = Pace.evaluate(now: now, usedPercent: 62, resetsAt: reset, windowDurationMins: 10_080, samples: quiet, buckets: [])
         Check.equal(quietReport?.todayKind, .partial)
         Check.equal(quietReport?.dayStatus, .unknown)
         let loud = [
-            UsageSample.make(sampledAt: london(2026, 11, 23, 18), usedPercent: 42, resetsAt: reset),
+            UsageSample.make(sampledAt: london(2026, 11, 24, 1), usedPercent: 42, resetsAt: reset),
             UsageSample.make(sampledAt: now, usedPercent: 62, resetsAt: reset)
         ]
         let loudReport = Pace.evaluate(now: now, usedPercent: 62, resetsAt: reset, windowDurationMins: 10_080, samples: loud, buckets: [])
@@ -781,6 +863,72 @@ enum PacingChecks {
 
     static func london(_ year: Int, _ month: Int, _ day: Int, _ hour: Int) -> Date {
         LondonClock.calendar().date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+    }
+}
+
+enum BudgetGuideChecks {
+    static func run() {
+        let london = PacingChecks.london
+        let reset = london(2026, 12, 4, 17).addingTimeInterval(24 * 60 + 16)
+        let now = london(2026, 11, 30, 20)
+        let week = 7.0 * 86_400
+        let fullDay = 100.0 / 7
+        let tomorrow = london(2026, 12, 1, 0)
+        let futureSeconds = reset.timeIntervalSince(tomorrow)
+        // Earlier days exactly used their base budgets; today leaves 72% of a day.
+        let unused = fullDay * 0.72
+        let used = 100 - (futureSeconds / week * 100 + unused)
+        let samples = [
+            UsageSample.make(sampledAt: london(2026, 11, 30, 0), usedPercent: used - fullDay * 0.28, resetsAt: reset),
+            UsageSample.make(sampledAt: now, usedPercent: used, resetsAt: reset)
+        ]
+        let pace = Pace.evaluate(now: now, usedPercent: used, resetsAt: reset, windowDurationMins: 10_080, samples: samples, buckets: [])!
+        let guide = DailyBudgetGuide(pace: pace)
+        let future = guide.days.filter(\.isFuture)
+        Check.equal(guide.days.count, 8)
+        Check.equal(guide.days.first?.start, pace.windowStart)
+        Check.equal(guide.days.filter { !$0.isToday && !$0.isFuture }.count, 3)
+        Check.close(guide.days.first { $0.isToday }?.usedPercent, 28, accuracy: 0.001)
+        Check.close(guide.bufferWeeklyPoints / fullDay * 100, 72, accuracy: 0.001)
+        Check.close(future.first?.guidePercent, 119.328, accuracy: 0.01)
+        Check.close(future.last?.guidePercent, 86.534, accuracy: 0.01)
+        Check.close(future.reduce(0) { $0 + ($1.guidePercent ?? 0) / 100 * fullDay }, 100 - used, accuracy: 0.001)
+        Check.ok(future.allSatisfy { $0.usedPercent == nil })
+
+        // A subsequent 115% day spends 15% of that buffer, leaving 57%.
+        let nextUsed = used + fullDay * 1.15
+        let nextNow = london(2026, 12, 1, 20)
+        let nextSamples = samples + [UsageSample.make(sampledAt: nextNow, usedPercent: nextUsed, resetsAt: reset)]
+        let nextPace = Pace.evaluate(now: nextNow, usedPercent: nextUsed, resetsAt: reset, windowDurationMins: 10_080, samples: nextSamples, buckets: [])!
+        let nextGuide = DailyBudgetGuide(pace: nextPace)
+        Check.close(nextGuide.bufferWeeklyPoints / fullDay * 100, 57, accuracy: 0.001)
+        Check.close(nextGuide.days.first { $0.isToday }?.usedPercent, 115, accuracy: 0.001)
+
+        // All previous days count, even if their individual readings are missing.
+        let realPace = Pace.evaluate(now: now, usedPercent: 23, resetsAt: reset, windowDurationMins: 10_080, samples: [], buckets: [])!
+        let realGuide = DailyBudgetGuide(pace: realPace)
+        Check.isNil(realGuide.days.first { $0.isToday }?.usedPercent)
+        Check.close(realGuide.days.filter(\.isFuture).reduce(0) { $0 + ($1.guidePercent ?? 0) / 100 * fullDay }, 77, accuracy: 0.001)
+
+        // Overspending reduces the guide; it must not invent more allowance.
+        let tight = DailyBudgetGuide(pace: Pace.evaluate(now: now, usedPercent: 90, resetsAt: reset, windowDurationMins: 10_080, samples: [], buckets: [])!)
+        Check.ok(tight.bufferWeeklyPoints < 0)
+        Check.ok(tight.days.filter(\.isFuture).allSatisfy { ($0.guidePercent ?? 0) < $0.basePercent })
+        Check.close(tight.days.filter(\.isFuture).reduce(0) { $0 + ($1.guidePercent ?? 0) / 100 * fullDay }, 10, accuracy: 0.001)
+        let exhausted = DailyBudgetGuide(pace: Pace.evaluate(now: now, usedPercent: 100, resetsAt: reset, windowDurationMins: 10_080, samples: [], buckets: [])!)
+        Check.ok(exhausted.days.filter(\.isFuture).allSatisfy { $0.guidePercent == 0 })
+
+        let last = DailyBudgetGuide(pace: Pace.evaluate(now: reset.addingTimeInterval(-1), usedPercent: 80, resetsAt: reset, windowDurationMins: 10_080, samples: [], buckets: [])!)
+        Check.equal(last.days.count, 8)
+        Check.equal(last.days.first?.start, pace.windowStart)
+        Check.ok(last.days.allSatisfy { $0.guidePercent == nil })
+
+        // Future clock-change days get the same hourly share, using actual hours.
+        let springReset = london(2026, 4, 1, 17)
+        let spring = DailyBudgetGuide(pace: Pace.evaluate(now: london(2026, 3, 28, 12), usedPercent: 40, resetsAt: springReset, windowDurationMins: 10_080, samples: [], buckets: [])!)
+        let short = spring.days.first { LondonClock.isoDate($0.start) == "2026-03-29" }!
+        let normal = spring.days.first { LondonClock.isoDate($0.start) == "2026-03-30" }!
+        Check.close(short.guidePercent! / normal.guidePercent!, 23.0 / 24, accuracy: 0.001)
     }
 }
 
@@ -1442,11 +1590,14 @@ private actor WorkspaceGate {
     var calls = 0
     var failConversations = false
     var holdUsage = false
+    var conversationHomes: [String] = []
+    var usageHomes: [String] = []
     var hasUsageWaiter: Bool { usageContinuation != nil }
 
     func holdUsageRequests() { holdUsage = true }
 
     func usage(service: QuotaService, home: String, id: String) async throws -> ConversationUsageDetails? {
+        usageHomes.append(home)
         if holdUsage {
             return try await withCheckedThrowingContinuation { usageContinuation = $0 }
         }
@@ -1464,6 +1615,7 @@ private actor WorkspaceGate {
     func failConversationRequests() { failConversations = true }
 
     func conversations(service: QuotaService, home: String, cursor: String?, archived: Bool) async throws -> ConversationPage {
+        conversationHomes.append(home)
         if failConversations { throw QuotaFailure.refused("thread/list") }
         return try await service.conversations(home: home, cursor: cursor, archived: archived)
     }
@@ -1565,6 +1717,16 @@ enum AccountDetailsChecks {
             Check.equal(disabled.featureEnabled, false)
             Check.throws { _ = try AccountDetailsParsing.workspace(.object([:])) }
             Check.throws { _ = try AccountDetailsParsing.conversations(.object([:])) }
+            let titled = try AccountDetailsParsing.conversations(.object([
+                "data": .array([
+                    .object(["id": .string("named"), "name": .string("  Session title  "), "preview": .string("First message")]),
+                    .object(["id": .string("preview"), "name": .string(" \n "), "preview": .string("  First message  ")]),
+                    .object(["id": .string("untitled"), "preview": .string(" \n ")])
+                ])
+            ]))
+            Check.equal(titled.conversations.map(\.title), ["Session title", "First message", "Untitled conversation"])
+            Check.equal(titled.conversations.map(\.id), ["named", "preview", "untitled"])
+            Check.equal(ConversationSource.localHome(environment: ["CODEX_HOME": "/tmp/custom-codex"]), "/tmp/custom-codex")
             let missing = try AccountDetailsParsing.conversationUsage(.object(["threadUsage": .null]), threadID: "test")
             Check.isNil(missing)
             Check.throws {
@@ -1586,6 +1748,8 @@ enum AccountDetailsChecks {
         do {
             let homeA = try history.makeHome(id: "a")
             let homeB = try history.makeHome(id: "b")
+            let localHome = directory.appendingPathComponent("local-history").path
+            try FileManager.default.createDirectory(atPath: localHome, withIntermediateDirectories: true)
             var store = StoreFile.empty()
             store.accounts = [
                 AccountRecord(id: "a", label: "First", codexHome: homeA, createdAt: Date()),
@@ -1603,7 +1767,8 @@ enum AccountDetailsChecks {
             }
             dependencies.signOut = { _ in }
             let model = AppModel(history: AppHistory(history), service: dependencies,
-                                 notifications: DetailsCheckNotifications(), loginItem: DetailsCheckLoginItem(), openBrowser: { _ in })
+                                 notifications: DetailsCheckNotifications(), loginItem: DetailsCheckLoginItem(), openBrowser: { _ in },
+                                 localConversationHome: localHome)
             let task = Task { await model.loadWorkspaceDetails("a") }
             let deadline = ContinuousClock.now.advanced(by: .seconds(5))
             while await gate.calls == 0, ContinuousClock.now < deadline {
@@ -1624,9 +1789,29 @@ enum AccountDetailsChecks {
             Check.isNil(model.workspaceDetails["a"])
             Check.ok(model.authRequired.contains("a"))
 
+            let localKey = AppModel.conversationsKey("b", archived: false, source: .local)
+            let missingHome = directory.appendingPathComponent("missing-history").path
+            let missingModel = AppModel(history: AppHistory(history), service: dependencies,
+                                        notifications: DetailsCheckNotifications(), loginItem: DetailsCheckLoginItem(), openBrowser: { _ in },
+                                        localConversationHome: missingHome)
+            await missingModel.loadConversations("b", archived: false, source: .local)
+            Check.notNil(missingModel.conversationDetails[localKey]?.error)
+            Check.equal(missingModel.conversationDetails[localKey]?.isLoading, false)
+            Check.ok(!FileManager.default.fileExists(atPath: missingHome))
+            Check.equal(await gate.conversationHomes.count, 0)
+            await model.loadConversations("b", archived: false, source: .local)
+            Check.equal(await gate.conversationHomes.last, localHome)
+            Check.equal(model.conversationDetails[localKey]?.value?.conversations.first?.title, "Test conversation 1")
+            await model.loadConversations("b", archived: false, source: .local, more: true)
+            Check.equal(model.conversationDetails[localKey]?.value?.conversations.count, 2)
+            await model.loadConversations("b", archived: true, source: .local)
+            let archivedLocalKey = AppModel.conversationsKey("b", archived: true, source: .local)
+            Check.equal(model.conversationDetails[archivedLocalKey]?.value?.conversations.first?.title, "Archived Test conversation 1")
             await model.loadConversations("b", archived: false)
+            Check.equal(await gate.conversationHomes.last, homeB)
             let key = AppModel.conversationsKey("b", archived: false)
             Check.equal(model.conversationDetails[key]?.value?.conversations.count, 1)
+            Check.equal(model.conversationDetails[localKey]?.value?.conversations.count, 2)
             await model.loadConversations("b", archived: false, more: true)
             Check.equal(model.conversationDetails[key]?.value?.conversations.count, 2)
             Check.isNil(model.conversationDetails[key]?.value?.nextCursor)
@@ -1638,6 +1823,7 @@ enum AccountDetailsChecks {
             Check.isNil(model.conversationDetails[AppModel.conversationsKey("b", archived: true)])
             let threadID = "01900000-0000-7000-8000-000000000001"
             await model.loadConversationUsage("b", threadID: threadID)
+            Check.equal(await gate.usageHomes.last, homeB)
             let usageKey = AppModel.conversationUsageKey("b", threadID: threadID)
             Check.notNil(model.conversationUsageDetails[usageKey]?.value)
             await gate.holdUsageRequests()
@@ -1658,6 +1844,8 @@ enum AccountDetailsChecks {
             Check.notNil(model.conversationUsageDetails[usageKey]?.error)
             model.removeAccount("b")
             Check.isNil(model.conversationDetails[key])
+            Check.isNil(model.conversationDetails[localKey])
+            Check.isNil(model.conversationDetails[archivedLocalKey])
             Check.isNil(model.conversationUsageDetails[usageKey])
             Check.ok(model.refreshFailures.isEmpty)
         } catch {
