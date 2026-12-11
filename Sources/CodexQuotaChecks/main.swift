@@ -943,6 +943,7 @@ enum UsageChecks {
         signedOutAccountAndLoginLink()
         initializeAndLoginPayloads()
         codexBinaryHonoursCODEXBIN()
+        codexBinaryFindsVSCodeExtension()
     }
 
     static func summaryStatsAndLegacySamples() {
@@ -1160,6 +1161,32 @@ enum UsageChecks {
         } else {
             Check.fail("expected a resolved binary")
         }
+    }
+
+    /// Finds the newest compatible bundled executable without relying on the shell path.
+    static func codexBinaryFindsVSCodeExtension() {
+        #if arch(arm64)
+        let platform = "darwin-arm64"
+        let binaryDirectory = "macos-aarch64"
+        #else
+        let platform = "darwin-x64"
+        let binaryDirectory = "macos-x86_64"
+        #endif
+        let root = "/Users/dev/.vscode/extensions"
+        let older = "openai.chatgpt-26.9.1-\(platform)"
+        let newer = "openai.chatgpt-26.10.1-\(platform)"
+        let newest = "openai.chatgpt-26.11.1-\(platform)"
+        let expected = "\(root)/\(newer)/bin/\(binaryDirectory)/codex"
+        let result = CodexBinary.resolve(
+            environment: ["HOME": "/Users/dev"],
+            isExecutable: { $0 == expected || $0 == "\(root)/\(older)/bin/\(binaryDirectory)/codex" },
+            which: { _ in nil },
+            extensionDirectories: { directory in
+                Check.equal(directory, root)
+                return [older, newest, newer, "other.chatgpt-99-\(platform)"]
+            }
+        )
+        Check.equal(result, .success(expected))
     }
 
     static func json(_ text: String) throws -> JSONValue {

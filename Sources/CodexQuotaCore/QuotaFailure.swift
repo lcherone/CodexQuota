@@ -59,7 +59,8 @@ public enum CodexBinary {
     public static func resolve(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) },
-        which: (String) -> String? = CodexBinary.which
+        which: (String) -> String? = CodexBinary.which,
+        extensionDirectories: (String) -> [String] = { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }
     ) -> Result<String, QuotaFailure> {
         if let configured = environment["CODEX_BIN"], !configured.isEmpty {
             if isExecutable(configured) {
@@ -79,6 +80,23 @@ public enum CodexBinary {
         }
         if let found = which("codex"), isExecutable(found) {
             return .success(found)
+        }
+        let extensionRoot = "\(home)/.vscode/extensions"
+        #if arch(arm64)
+        let platform = "darwin-arm64"
+        let binaryDirectory = "macos-aarch64"
+        #else
+        let platform = "darwin-x64"
+        let binaryDirectory = "macos-x86_64"
+        #endif
+        let extensions = extensionDirectories(extensionRoot)
+            .filter { $0.hasPrefix("openai.chatgpt-") && $0.hasSuffix("-\(platform)") }
+            .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+        for name in extensions {
+            let path = "\(extensionRoot)/\(name)/bin/\(binaryDirectory)/codex"
+            if isExecutable(path) {
+                return .success(path)
+            }
         }
         return .failure(.codexMissing("The Codex CLI isn't on this Mac. Install it, or set CODEX_BIN."))
     }

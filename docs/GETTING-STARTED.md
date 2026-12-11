@@ -1,6 +1,6 @@
 # Build and run
 
-Codex Quota is a Mac menu-bar app for macOS 14 or later. Building requires Swift 6 (Xcode or Command Line Tools). Running requires a separately installed Codex CLI; the utility does not bundle it or require an API key.
+Codex Quota is a Mac menu-bar app for macOS 14 or later. Building requires Swift 6 (Xcode or Command Line Tools). Running requires Codex CLI, either standalone or bundled with the Visual Studio Code Codex extension; the utility does not bundle it or require an API key.
 
 ## Install and open
 
@@ -66,7 +66,7 @@ Quit any running instance first; opening an existing instance brings its panel b
 
 ## Codex CLI discovery
 
-The app checks `CODEX_BIN`, then `~/.local/bin/codex`, `/opt/homebrew/bin/codex`, `/usr/local/bin/codex`, `/usr/bin/codex`, and finally `PATH`. An installed app or login item does not inherit your shell startup configuration. Put Codex in one of those standard locations if it only works from a terminal. `CODEX_BIN` is useful for a development launch with a custom executable.
+The app checks `CODEX_BIN`, then `~/.local/bin/codex`, `/opt/homebrew/bin/codex`, `/usr/local/bin/codex`, `/usr/bin/codex`, then `PATH`, and finally the newest compatible executable in the Visual Studio Code Codex extension under `~/.vscode/extensions`. An installed app or login item does not inherit your shell startup configuration. The extension fallback is discovered automatically, including after extension updates, without installer configuration. For other custom installations, use one of the standard locations. `CODEX_BIN` is useful for a development launch with a custom executable.
 
 ## Uninstall
 

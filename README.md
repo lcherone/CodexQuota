@@ -143,7 +143,7 @@ Settings saves automatically. **Back** or **Escape** returns to the previous acc
 
 ## Get started
 
-You need **macOS 14+**, **Swift 6** from Xcode or Command Line Tools, and a separately installed **Codex CLI**. No API key is required by this utility.
+You need **macOS 14+**, **Swift 6** from Xcode or Command Line Tools, and **Codex CLI**, either standalone or bundled with the Visual Studio Code Codex extension. No API key is required by this utility.
 
 ```sh
 git clone https://github.com/lcherone/CodexQuota.git
